@@ -7,7 +7,7 @@ module.exports = defineConfig({
   reporter: 'list',
 
   use: {
-    baseURL: 'http://localhost:8080',
+    baseURL: 'http://localhost:9090',
     headless: true,
     screenshot: 'only-on-failure',
   },
@@ -24,8 +24,8 @@ module.exports = defineConfig({
 
   // Auto-starts the server if not already running
   webServer: {
-    command: 'python -m http.server 8080',
-    url: 'http://localhost:8080',
+    command: 'python -m http.server 9090',
+    url: 'http://localhost:9090',
     reuseExistingServer: true,
     timeout: 5_000,
   },

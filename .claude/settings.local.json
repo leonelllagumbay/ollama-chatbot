@@ -6,7 +6,12 @@
       "WebFetch(domain:raw.githubusercontent.com)",
       "PowerShell(git config --global --list 2>&1)",
       "Bash(python -m http.server 8080)",
-      "Bash(npm --version)"
+      "Bash(npm --version)",
+      "Bash(pkill -f \"python -m http.server\")",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/)",
+      "Bash(pkill -f \"http.server\")",
+      "Bash(python -m http.server 9090)",
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:9090/)"
     ]
   }
 }

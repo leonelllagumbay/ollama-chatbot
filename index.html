@@ -39,7 +39,28 @@
       font-size: 1.05rem;
       font-weight: 600;
       color: #111827;
+      flex: 1;
     }
+
+    #model-label {
+      font-size: 0.75rem;
+      color: #9ca3af;
+      margin-right: 6px;
+    }
+
+    #model-select {
+      font-size: 0.82rem;
+      font-family: inherit;
+      color: #111827;
+      border: 1.5px solid #6366f1;
+      border-radius: 8px;
+      padding: 5px 10px;
+      background: #eef2ff;
+      cursor: pointer;
+      outline: none;
+    }
+
+    #model-select:focus { border-color: #4f46e5; background: #e0e7ff; }
 
     /* Input area — top */
     #input-area {
@@ -210,6 +231,11 @@
 <div id="app">
   <div id="header">
     <h1>ChatOnel</h1>
+    <span id="model-label">Model</span>
+    <select id="model-select" title="Select model">
+      <option value="gemma4">gemma4</option>
+      <option value="qwen3.5">qwen3.5</option>
+    </select>
   </div>
 
   <div id="input-area">
@@ -227,7 +253,10 @@
 
 <script>
   const OLLAMA_BASE = 'http://localhost:11434';
-  const MODEL = 'gemma4';
+  let MODEL = 'gemma4';
+
+  const modelSelect = document.getElementById('model-select');
+  modelSelect.addEventListener('change', () => { MODEL = modelSelect.value; });
 
   const messagesEl = document.getElementById('messages');
   const inputEl    = document.getElementById('user-input');
@@ -235,6 +264,23 @@
 
   let history   = [];
   let streaming = false;
+
+  // ── Tool definitions ──────────────────────────────────────────────────────
+  const TOOLS = [
+    {
+      type: 'function',
+      function: {
+        name: 'get_current_time',
+        description: 'Returns the current local date and time.',
+        parameters: { type: 'object', properties: {}, required: [] },
+      },
+    },
+  ];
+
+  function executeTool(name) {
+    if (name === 'get_current_time') return new Date().toLocaleString();
+    return null;
+  }
 
   // ── Auto-resize textarea ──────────────────────────────────────────────────
   inputEl.addEventListener('input', () => {
@@ -349,21 +395,15 @@
     const bubble = appendMessage('assistant', '');
     bubble.classList.add('cursor');
 
-    let rawText  = '';
-    let hadThink = false;
+    let rawText   = '';
+    let hadThink  = false;
+    let toolCalls = [];
 
     try {
       const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: MODEL,
-          messages: [
-            { role: 'system', content: `Today is ${new Date().toLocaleString()}.` },
-            ...history
-          ],
-          stream: true
-        }),
+        body: JSON.stringify({ model: MODEL, messages: history, tools: TOOLS, stream: true }),
       });
 
       if (!res.ok) {
@@ -387,6 +427,7 @@
           if (!line.trim()) continue;
           try {
             const json  = JSON.parse(line);
+            if (json?.message?.tool_calls?.length) toolCalls.push(...json.message.tool_calls);
             rawText    += json?.message?.content ?? '';
 
             const { think: thinkText, response, stillThinking } = parseContent(rawText);
@@ -410,8 +451,26 @@
       // Flush remaining buffer
       if (buffer.trim()) {
         try {
-          rawText += JSON.parse(buffer)?.message?.content ?? '';
+          const tail = JSON.parse(buffer);
+          if (tail?.message?.tool_calls?.length) toolCalls.push(...tail.message.tool_calls);
+          rawText += tail?.message?.content ?? '';
         } catch { /* ignore */ }
+      }
+
+      // ── Execute tool calls requested by the model ─────────────────────────
+      if (toolCalls.length > 0) {
+        history.push({ role: 'assistant', content: rawText.trim(), tool_calls: toolCalls });
+        for (const call of toolCalls) {
+          const result = executeTool(call?.function?.name);
+          if (result !== null) history.push({ role: 'tool', content: result });
+        }
+        const toolRes = await fetch(`${OLLAMA_BASE}/api/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: MODEL, messages: history, stream: false }),
+        });
+        if (!toolRes.ok) throw new Error(`Ollama error ${toolRes.status}: ${await toolRes.text()}`);
+        rawText = (await toolRes.json())?.message?.content ?? '';
       }
 
       const { think: thinkText, response } = parseContent(rawText);
