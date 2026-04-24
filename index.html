@@ -356,7 +356,14 @@
       const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: MODEL, messages: history, stream: true }),
+        body: JSON.stringify({
+          model: MODEL,
+          messages: [
+            { role: 'system', content: `Today is ${new Date().toLocaleString()}.` },
+            ...history
+          ],
+          stream: true
+        }),
       });
 
       if (!res.ok) {
