@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ChatOnel</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f0f2f5;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+
+    #app {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      max-width: 720px;
+      height: 100vh;
+      background: #fff;
+      box-shadow: 0 0 24px rgba(0,0,0,0.1);
+    }
+
+    /* Header */
+    #header {
+      display: flex;
+      align-items: center;
+      padding: 14px 18px;
+      border-bottom: 1px solid #e5e7eb;
+      background: #fff;
+    }
+
+    #header h1 {
+      font-size: 1.05rem;
+      font-weight: 600;
+      color: #111827;
+    }
+
+    /* Input area — top */
+    #input-area {
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      padding: 14px 18px;
+      border-bottom: 1px solid #e5e7eb;
+      background: #fff;
+    }
+
+    #user-input {
+      flex: 1;
+      resize: none;
+      border: 1px solid #d1d5db;
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.93rem;
+      font-family: inherit;
+      line-height: 1.5;
+      height: 84px;
+      max-height: 200px;
+      outline: none;
+      color: #111827;
+      background: #f9fafb;
+    }
+
+    #user-input:focus { border-color: #6366f1; background: #fff; }
+
+    #send-btn {
+      flex-shrink: 0;
+      background: #6366f1;
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      padding: 0;
+      width: 42px;
+      height: 42px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s;
+    }
+
+    #send-btn:hover:not(:disabled) { background: #4f46e5; }
+    #send-btn:disabled { background: #a5b4fc; cursor: not-allowed; }
+
+    /* Messages — below input */
+    #messages {
+      flex: 1;
+      overflow-y: auto;
+      padding: 18px 18px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .msg {
+      display: flex;
+      flex-direction: column;
+      max-width: 80%;
+    }
+
+    .msg.user    { align-self: flex-end;   align-items: flex-end; }
+    .msg.assistant { align-self: flex-start; align-items: flex-start; }
+    .msg.thinking  { align-self: flex-start; align-items: flex-start; max-width: 90%; }
+    .msg.error     { align-self: flex-start; align-items: flex-start; }
+
+    .label {
+      font-size: 0.72rem;
+      color: #9ca3af;
+      margin-bottom: 3px;
+      padding: 0 4px;
+    }
+
+    .bubble {
+      padding: 10px 14px;
+      border-radius: 14px;
+      font-size: 0.93rem;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .msg.user .bubble {
+      background: #6366f1;
+      color: #fff;
+      border-bottom-right-radius: 4px;
+    }
+
+    .msg.assistant .bubble {
+      background: #f3f4f6;
+      color: #111827;
+      border-bottom-left-radius: 4px;
+    }
+
+    .msg.error .bubble {
+      background: #fee2e2;
+      color: #991b1b;
+      border-bottom-left-radius: 4px;
+    }
+
+    /* ── Thinking block ─────────────────────────────────────────────────────── */
+    .thinking-label {
+      font-size: 0.72rem;
+      color: #a78bfa;
+      margin-bottom: 3px;
+      padding: 0 4px;
+      font-style: italic;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .thinking-label .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #a78bfa;
+      animation: pulse 1.2s ease-in-out infinite;
+      flex-shrink: 0;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50%       { opacity: 0.4; transform: scale(0.75); }
+    }
+
+    .thinking-bubble {
+      padding: 9px 13px;
+      border-radius: 12px;
+      border-bottom-left-radius: 4px;
+      background: #faf5ff;
+      border: 1px dashed #c4b5fd;
+      color: #7c3aed;
+      font-size: 0.8rem;
+      font-family: "Georgia", "Times New Roman", serif;
+      font-style: italic;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 180px;
+      overflow-y: auto;
+    }
+
+    /* Hide pulse dot once done thinking */
+    .thinking-done .dot { display: none; }
+    .thinking-done .thinking-label { color: #c4b5fd; }
+    .thinking-done .thinking-bubble { opacity: 0.65; }
+
+    /* Typing cursor */
+    .cursor::after {
+      content: "▋";
+      animation: blink 0.8s step-start infinite;
+      color: #6b7280;
+    }
+
+    @keyframes blink { 50% { opacity: 0; } }
+
+    /* Scrollbar */
+    #messages::-webkit-scrollbar { width: 6px; }
+    #messages::-webkit-scrollbar-track { background: transparent; }
+    #messages::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 3px; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <h1>ChatOnel</h1>
+  </div>
+
+  <div id="input-area">
+    <textarea id="user-input" placeholder="Type a message…"></textarea>
+    <button id="send-btn" title="Send">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="22" y1="2" x2="11" y2="13"></line>
+        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+      </svg>
+    </button>
+  </div>
+
+  <div id="messages"></div>
+</div>
+
+<script>
+  const OLLAMA_BASE = 'http://localhost:11434';
+  const MODEL = 'gemma4';
+
+  const messagesEl = document.getElementById('messages');
+  const inputEl    = document.getElementById('user-input');
+  const sendBtn    = document.getElementById('send-btn');
+
+  let history   = [];
+  let streaming = false;
+
+  // ── Auto-resize textarea ──────────────────────────────────────────────────
+  inputEl.addEventListener('input', () => {
+    inputEl.style.height = 'auto';
+    inputEl.style.height = Math.min(inputEl.scrollHeight, 200) + 'px';
+  });
+
+  // ── Send on Enter (Shift+Enter = newline) ─────────────────────────────────
+  inputEl.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      if (!streaming) sendMessage();
+    }
+  });
+
+  sendBtn.addEventListener('click', () => { if (!streaming) sendMessage(); });
+
+  // ── Parse <think>…</think> out of accumulated raw text ───────────────────
+  function parseContent(raw) {
+    let think = '', response = '';
+    let i = 0, inThink = false;
+    while (i < raw.length) {
+      if (!inThink && raw.startsWith('<think>', i)) {
+        inThink = true; i += 7;
+      } else if (inThink && raw.startsWith('</think>', i)) {
+        inThink = false; i += 8;
+      } else if (inThink) {
+        think += raw[i++];
+      } else {
+        response += raw[i++];
+      }
+    }
+    return { think, response, stillThinking: inThink };
+  }
+
+  // ── DOM helpers ───────────────────────────────────────────────────────────
+  function createThinkBlock() {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg thinking';
+
+    const label = document.createElement('div');
+    label.className = 'thinking-label';
+    label.innerHTML = '<span class="dot"></span> Thinking…';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'thinking-bubble';
+
+    wrap.appendChild(label);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    scrollToBottom();
+    return { wrap, label, bubble };
+  }
+
+  function appendMessage(role, text) {
+    const wrap = document.createElement('div');
+    wrap.className = `msg ${role}`;
+
+    const label = document.createElement('div');
+    label.className = 'label';
+    label.textContent = role === 'user' ? 'You' : 'Assistant';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+
+    wrap.appendChild(label);
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    scrollToBottom();
+    return bubble;
+  }
+
+  function appendError(text) {
+    const wrap = document.createElement('div');
+    wrap.className = 'msg error';
+
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    bubble.textContent = text;
+
+    wrap.appendChild(bubble);
+    messagesEl.appendChild(wrap);
+    scrollToBottom();
+  }
+
+  function scrollToBottom() {
+    messagesEl.scrollTop = messagesEl.scrollHeight;
+  }
+
+  function setStreaming(val) {
+    streaming     = val;
+    sendBtn.disabled = val;
+    inputEl.disabled = val;
+  }
+
+  // ── Send message ──────────────────────────────────────────────────────────
+  async function sendMessage() {
+    const text = inputEl.value.trim();
+    if (!text) return;
+
+    appendMessage('user', text);
+    history.push({ role: 'user', content: text });
+
+    inputEl.value = '';
+    inputEl.style.height = '84px';
+
+    setStreaming(true);
+
+    // Pre-create both blocks; thinking block shown only if <think> appears
+    const think  = createThinkBlock();
+    const bubble = appendMessage('assistant', '');
+    bubble.classList.add('cursor');
+
+    let rawText  = '';
+    let hadThink = false;
+
+    try {
+      const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: MODEL, messages: history, stream: true }),
+      });
+
+      if (!res.ok) {
+        const err = await res.text();
+        throw new Error(`Ollama error ${res.status}: ${err}`);
+      }
+
+      const reader  = res.body.getReader();
+      const decoder = new TextDecoder();
+      let   buffer  = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const json  = JSON.parse(line);
+            rawText    += json?.message?.content ?? '';
+
+            const { think: thinkText, response, stillThinking } = parseContent(rawText);
+
+            if (thinkText) {
+              hadThink = true;
+              think.bubble.textContent = thinkText;
+              think.label.innerHTML = stillThinking
+                ? '<span class="dot"></span> Thinking…'
+                : 'Thought process';
+              if (!stillThinking) think.wrap.classList.add('thinking-done');
+              scrollToBottom();
+            }
+
+            bubble.textContent = response;
+            scrollToBottom();
+          } catch { /* skip malformed chunks */ }
+        }
+      }
+
+      // Flush remaining buffer
+      if (buffer.trim()) {
+        try {
+          rawText += JSON.parse(buffer)?.message?.content ?? '';
+        } catch { /* ignore */ }
+      }
+
+      const { think: thinkText, response } = parseContent(rawText);
+
+      if (hadThink) {
+        think.bubble.textContent = thinkText;
+        think.label.innerHTML    = 'Thought process';
+        think.wrap.classList.add('thinking-done');
+      } else {
+        think.wrap.remove();
+      }
+
+      bubble.textContent = response;
+      history.push({ role: 'assistant', content: response });
+
+    } catch (err) {
+      think.wrap.remove();
+      bubble.textContent = '';
+      appendError('Error: ' + err.message);
+      history.pop();
+    } finally {
+      bubble.classList.remove('cursor');
+      setStreaming(false);
+      inputEl.focus();
+    }
+  }
+
+  inputEl.focus();
+</script>
+</body>
+</html>
