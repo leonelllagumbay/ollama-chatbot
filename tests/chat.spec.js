@@ -155,3 +155,69 @@ test('multiple messages accumulate in the chat history', async ({ page }) => {
   await expect(page.locator('.msg.user .bubble')).toHaveCount(2);
   await expect(page.locator('.msg.assistant .bubble')).toHaveCount(2);
 });
+
+// ── Live tool-call tests (requires Ollama + qwen3.5) ─────────────────────────
+// These tests hit the real Ollama API with no mocking.
+// qwen3.5 supports tool calling so it will invoke get_current_time and
+// return the actual date/time from the browser.
+
+test.describe('get_current_time — live Ollama tests', () => {
+  test.setTimeout(180_000);
+
+  const TIME_PROMPTS = [
+    'What time is it?',
+    'What is the current time?',
+    'Can you tell me what time it is right now?',
+    "What's today's date and time?",
+    'Give me the current date and time.',
+  ];
+
+  for (const prompt of TIME_PROMPTS) {
+    test(`"${prompt}"`, async ({ page }) => {
+      const consoleLogs = [];
+      page.on('console', msg => consoleLogs.push(`[${msg.type()}] ${msg.text()}`));
+
+      await page.goto('/');
+
+      // Record expected date components before the round-trip
+      const now = new Date();
+      const expectedYear  = now.getFullYear().toString();
+      const expectedMonth = (now.getMonth() + 1).toString();
+      const expectedDay   = now.getDate().toString();
+
+      // Switch to qwen3.5 which supports tool calling
+      await page.locator('#model-select').selectOption('qwen3.5');
+
+      await page.locator('#user-input').fill(prompt);
+      await page.locator('#send-btn').click();
+
+      // Wait until streaming finishes — the app's 60s AbortController guarantees
+      // the button re-enables even if Ollama is unreachable
+      await expect(page.locator('#send-btn')).toBeEnabled({ timeout: 75_000 });
+
+      // If an error bubble appeared, fail with its text so the CI log is clear
+      const errorBubble = page.locator('.msg.error .bubble');
+      if (await errorBubble.isVisible()) {
+        const errorText = await errorBubble.textContent();
+        throw new Error(`Ollama returned an error: ${errorText}\nConsole: ${consoleLogs.join(' | ')}`);
+      }
+
+      const reply = await page.locator('.msg.assistant .bubble').last().textContent();
+
+      // Non-empty reply
+      expect(reply.trim().length, `Empty reply. Console: ${consoleLogs.join(' | ')}`).toBeGreaterThan(0);
+
+      // Year must appear — toLocaleString() always includes it and LLMs echo it
+      expect(reply, `Year ${expectedYear} not found in: "${reply}"`).toContain(expectedYear);
+
+      // A time pattern HH:MM must appear — confirms the tool was actually invoked
+      expect(reply, `No time pattern (HH:MM) in: "${reply}"`).toMatch(/\d{1,2}:\d{2}/);
+
+      // Month and day must appear for prompts that explicitly ask for the date
+      if (prompt.includes('date')) {
+        expect(reply, `Month ${expectedMonth} not found in: "${reply}"`).toContain(expectedMonth);
+        expect(reply, `Day ${expectedDay} not found in: "${reply}"`).toContain(expectedDay);
+      }
+    });
+  }
+});

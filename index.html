@@ -399,11 +399,15 @@
     let hadThink  = false;
     let toolCalls = [];
 
+    const abort      = new AbortController();
+    const abortTimer = setTimeout(() => abort.abort(), 120_000);
+
     try {
       const res = await fetch(`${OLLAMA_BASE}/api/chat`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: MODEL, messages: history, tools: TOOLS, stream: true }),
+        signal: abort.signal,
       });
 
       if (!res.ok) {
@@ -464,13 +468,39 @@
           const result = executeTool(call?.function?.name);
           if (result !== null) history.push({ role: 'tool', content: result });
         }
+
         const toolRes = await fetch(`${OLLAMA_BASE}/api/chat`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: MODEL, messages: history, stream: false }),
+          body: JSON.stringify({ model: MODEL, messages: history, stream: true }),
+          signal: abort.signal,
         });
         if (!toolRes.ok) throw new Error(`Ollama error ${toolRes.status}: ${await toolRes.text()}`);
-        rawText = (await toolRes.json())?.message?.content ?? '';
+
+        rawText = '';
+        const reader2  = toolRes.body.getReader();
+        const decoder2 = new TextDecoder();
+        let   buffer2  = '';
+
+        while (true) {
+          const { done, value } = await reader2.read();
+          if (done) break;
+          buffer2 += decoder2.decode(value, { stream: true });
+          const lines2 = buffer2.split('\n');
+          buffer2 = lines2.pop();
+          for (const line of lines2) {
+            if (!line.trim()) continue;
+            try {
+              rawText += JSON.parse(line)?.message?.content ?? '';
+              const { response } = parseContent(rawText);
+              bubble.textContent = response;
+              scrollToBottom();
+            } catch { /* skip */ }
+          }
+        }
+        if (buffer2.trim()) {
+          try { rawText += JSON.parse(buffer2)?.message?.content ?? ''; } catch { /* ignore */ }
+        }
       }
 
       const { think: thinkText, response } = parseContent(rawText);
@@ -492,6 +522,7 @@
       appendError('Error: ' + err.message);
       history.pop();
     } finally {
+      clearTimeout(abortTimer);
       bubble.classList.remove('cursor');
       setStreaming(false);
       inputEl.focus();

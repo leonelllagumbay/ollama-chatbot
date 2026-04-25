@@ -11,7 +11,8 @@
       "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:8080/)",
       "Bash(pkill -f \"http.server\")",
       "Bash(python -m http.server 9090)",
-      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:9090/)"
+      "Bash(curl -s -o /dev/null -w \"%{http_code}\" http://localhost:9090/)",
+      "Bash(Get-Content \"C:\\\\Users\\\\lale\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--Users-lale-OneDrive---ERNI-Group-Onel-Project-2026-Lab-Claude\\\\fd8607aa-7cda-40f5-ae1c-d5b419a59b99\\\\tasks\\\\banqpp7vd.output\" -Wait)"
     ]
   }
 }
